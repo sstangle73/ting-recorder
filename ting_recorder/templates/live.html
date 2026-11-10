@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block body %}
+<div id="hazard" class="banner ok" hidden></div>
+<div class="grid" id="tiles">
+  <div class="tile"><div class="label">Voltage</div><div class="value" id="v">–</div><div class="sub" id="vs">–</div></div>
+  <div class="tile"><div class="label">Frequency</div><div class="value" id="f">–</div><div class="sub">Hz</div></div>
+  <div class="tile"><div class="label">THD</div><div class="value" id="thd">–</div><div class="sub">% harmonic distortion</div></div>
+  <div class="tile"><div class="label">Hi-Fi</div><div class="value" id="hifi">–</div><div class="sub">Ting's noise index (no unit)</div></div>
+  <div class="tile"><div class="label">Last minute</div><div class="value" id="mm">–</div><div class="sub" id="mms">low – high, V</div></div>
+  <div class="tile"><div class="label">Stream</div><div class="value" id="stream">–</div><div class="sub" id="age">–</div></div>
+</div>
+<div class="panel" style="margin-top:14px">
+  <h2>Last 15 minutes, 4 readings a second</h2>
+  <div class="key"><span><b style="color:var(--voltage)">━</b> Voltage</span><span><b style="color:var(--band-edge)">▭</b> ANSI Range A {{ range_a[0] }}–{{ range_a[1] }} V</span></div>
+  <div id="chart" class="chart"></div>
+</div>
+<div class="panel">
+  <h2>Hi-Fi</h2>
+  <div class="key"><span><b style="color:var(--hifi)">━</b> Ting's high-frequency noise index: compare it with its own usual level</span></div>
+  <div id="hchart" class="chart small"></div>
+</div>
+<div class="panel">
+  <h2>Frequency</h2>
+  <div id="fchart" class="chart small"></div>
+</div>
+<p class="muted" id="site"></p>
+{% endblock %}
+{% block script %}
+<script>
+(() => {
+  const chart = TR.chart(document.getElementById("chart"));
+  const hchart = TR.chart(document.getElementById("hchart"));
+  const fchart = TR.chart(document.getElementById("fchart"));
+  echarts.connect([chart, hchart, fchart]);
+  let points = [];
+  let serial = TR.serial();
+  function one(target, name, idx, color, unit, fmt, band) {
+    const k = TR.colors();
+    const o = TR.baseOption();
+    o.yAxis = { type: "value", scale: true, name: unit, axisLabel: { color: k.muted, formatter: fmt }, splitLine: { lineStyle: { color: k.line } } };
+    o.series = [{ name, type: "line", showSymbol: false, sampling: "lttb", data: points.filter(p => p[idx] !== null).map(p => [p[0], p[idx]]),
+                  lineStyle: { width: 1.2, color }, itemStyle: { color }, ...(band ? { markArea: TR.rangeBand() } : {}) }];
+    target.setOption(o, true);
+  }
+  function draw() {
+    const k = TR.colors();
+    one(chart, "Voltage", 1, k.voltage, "V", undefined, true);
+    one(hchart, "Hi-Fi", 2, k.hifi, "Hi-Fi");
+    one(fchart, "Frequency", 3, k.frequency, "Hz", v => v.toFixed(3));
+  }
+  async function loadChart(full) {
+    const d = await TR.get(`/api/v1/live?${TR.qs({ serial, minutes: full ? 15 : 1 })}`);
+    if (full) points = d.points;
+    else {
+      const last = points.length ? points[points.length - 1][0] : 0;
+      points = points.concat(d.points.filter(p => p[0] > last));
+      const cut = Date.now() - 15 * 60000;
+      points = points.filter(p => p[0] >= cut);
+    }
+    draw();
+  }
+  async function tiles() {
+    const all = await TR.get("/api/v1/sensors");
+    const s = all.find(x => x.serial === serial) || all[0];
+    if (!s) return;
+    const l = s.latest || {};
+    const st = TR.voltStatus(l.voltage);
+    document.getElementById("v").textContent = `${TR.num(l.voltage, 1)} V`;
+    const vs = document.getElementById("vs");
+    vs.className = `sub status ${st.cls}`; vs.textContent = `${st.glyph} ${st.word}`;
+    document.getElementById("f").textContent = TR.num(l.frequency, 3);
+    document.getElementById("thd").textContent = l.thd && l.thd[1] !== null ? TR.num(l.thd[1] * 100, 1) : "–";
+    document.getElementById("hifi").textContent = TR.num(l.hifi, 0);
+    const m = s.last_minute;
+    document.getElementById("mm").textContent = m ? `${TR.num(m.v_min, 1)} – ${TR.num(m.v_max, 1)}` : "–";
+    document.getElementById("mms").textContent = m ? `${m.n} readings, ${TR.num(100 * m.in_range / m.n, 0)} % in Range A` : "low – high, V";
+    const sv = document.getElementById("stream");
+    sv.innerHTML = s.streaming ? '<span class="status ok">● Live</span>' : '<span class="status warn">○ Not connected</span>';
+    document.getElementById("age").textContent = l.ts_ms ? `newest reading ${Math.max(0, Math.round((Date.now() - l.ts_ms) / 1000))} s ago` : "no reading yet";
+    const hz = TR.HAZARD[s.hazard] || TR.HAZARD.unknown;
+    const banner = document.getElementById("hazard");
+    banner.hidden = false;
+    banner.className = `banner ${hz.cls === "idle" ? "ok" : hz.cls}`;
+    let text = `${hz.glyph} Ting: ${s.hazard_words}`;
+    if (s.ongoing_outage) text += " · ■ Ting reports a power outage";
+    if (s.fire) text += " · ■ Fire condition reported";
+    banner.textContent = text;
+    const bits = [];
+    if (s.outdoor_c !== null) bits.push(`Outdoors ${TR.num(s.outdoor_c, 1)} °C (${TR.num(s.outdoor_c * 9 / 5 + 32, 0)} °F)`);
+    if (s.outage_risk !== null) bits.push(`outage risk ${TR.num(s.outage_risk, 0)}`);
+    if (s.firmware) bits.push(`firmware ${s.firmware}`);
+    if (s.rest_polled_ms) bits.push(`Ting status read ${TR.fmtTime(s.rest_polled_ms)}`);
+    document.getElementById("site").textContent = bits.join(" · ");
+  }
+  const sel = document.getElementById("serial");
+  if (sel) sel.addEventListener("change", () => { serial = sel.value; loadChart(true); tiles(); });
+  loadChart(true).catch(console.error);
+  tiles().catch(console.error);
+  setInterval(() => { loadChart(false).catch(console.error); tiles().catch(console.error); }, 2000);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+/data/
+/secrets/
+.env
+CLAUDE.local.md
+docker-compose.override.yml

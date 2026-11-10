@@ -1,0 +1,33 @@
+# ting-recorder. Out of the box this runs on demo data (TING_DEMO=1): `docker compose up`, then http://localhost:3004.
+#
+# For your own Ting: set TING_DEMO to 0, and put your Ting app login in ./secrets/ting/email and
+# ./secrets/ting/password (one line each, readable by uid 10001, e.g. chmod 600 and chown 10001). A
+# docker-compose.override.yml beside this file is the place for your own changes; it is git-ignored.
+services:
+  ting-recorder:
+    build: .
+    image: ting-recorder:local
+    container_name: ting-recorder
+    restart: always
+    init: true
+    stop_grace_period: 30s
+    ports:
+      - "3004:3004"
+    environment:
+      TING_DEMO: "1"
+      TZ: "UTC"                      # your time zone, e.g. America/New_York: pages, CSV and the 03:20 backup use it
+      # TING_NAMES: "TNG...=Kitchen" # friendly names per sensor serial
+      # NOMINAL_VOLTS: "120"         # 230 in most of Europe; Range A is +-5 % of it
+      # RAW_RETENTION_DAYS: "30"     # 4-a-second readings; per-minute summaries are kept for good
+      # RECORDER_TOKEN: ""           # set to require sign-in; or write /data/recorder-token
+      # MQTT_URL: "mqtt://broker.lan:1883"
+      # MQTT_USERNAME: "ting-recorder"
+      # MQTT_PASSWORD_FILE: "/run/secrets/mqtt/password"
+    volumes:
+      - ./data:/data
+      - ./secrets/ting:/run/secrets/ting:ro
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]

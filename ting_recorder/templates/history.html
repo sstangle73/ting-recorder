@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>History</h1>
+<div class="controls" id="ranges">
+  <button data-r="2h">2 hours</button><button data-r="24h">24 hours</button><button data-r="7d">7 days</button>
+  <button data-r="30d">30 days</button><button data-r="1y">1 year</button>
+  <span class="muted" id="res"></span>
+  <a id="csv" href="#" style="margin-left:auto">⤓ CSV (per minute)</a>
+</div>
+<div class="panel">
+  <h2>Voltage</h2>
+  <div class="key"><span><b style="color:var(--voltage)">━</b> Average</span><span><b style="color:var(--voltage)">▒</b> Low to high</span><span><b style="color:var(--band-edge)">▭</b> Range A</span><span>Event marks: ▼ sag · ▲ swell · ■ cut or outage · ● silent · ◆ not recorded</span></div>
+  <div id="vchart" class="chart"></div>
+</div>
+<div class="panel"><h2>Hi-Fi</h2><div id="hchart" class="chart small"></div></div>
+<div class="panel"><h2>Frequency</h2><div id="fchart" class="chart small"></div></div>
+<div class="panel"><h2>THD</h2><div id="tchart" class="chart small"></div></div>
+{% endblock %}
+{% block script %}
+<script>
+(() => {
+  const charts = { v: TR.chart(document.getElementById("vchart")), h: TR.chart(document.getElementById("hchart")),
+                   f: TR.chart(document.getElementById("fchart")), t: TR.chart(document.getElementById("tchart")) };
+  echarts.connect(Object.values(charts));
+  let range = new URLSearchParams(location.search).get("range") || "24h";
+  let serial = TR.serial();
+  function axis(name, fmt) {
+    const k = TR.colors();
+    return { type: "value", scale: true, name, axisLabel: { color: k.muted, formatter: fmt }, splitLine: { lineStyle: { color: k.line } } };
+  }
+  function xfmt(span) {
+    return span > 2 * 86400000 ? (v) => TR.fmtShortDay(v) : (v) => TR.fmtClock(v);
+  }
+  async function load() {
+    document.querySelectorAll("#ranges button").forEach(b => b.classList.toggle("on", b.dataset.r === range));
+    document.getElementById("csv").href = `/export/minutes.csv?${TR.qs({ serial, range })}`;
+    const [d, ev] = await Promise.all([TR.get(`/api/v1/history?${TR.qs({ serial, range })}`),
+                                       TR.get(`/api/v1/events?${TR.qs({ serial, range })}`)]);
+    document.getElementById("res").textContent = `one point per ${d.resolution === "raw" ? "reading (4 a second)" : d.resolution}`;
+    const k = TR.colors();
+    const pts = d.points;
+    const span = d.end - d.start;
+    const marks = ev.events.filter(e => e.kind !== "PowerRestored" && e.kind !== "PowerOrInternetRestored").map(e => {
+      const info = TR.eventInfo(e.kind);
+      return { xAxis: e.start_ms, name: info.word, label: { formatter: info.glyph, color: TR.css(info.color), fontSize: 14 },
+               lineStyle: { color: TR.css(info.color), type: "dashed", width: 1 } };
+    });
+    const base = () => { const o = TR.baseOption(); o.xAxis.axisLabel.formatter = xfmt(span); o.xAxis.min = d.start; o.xAxis.max = d.end; return o; };
+    const v = base();
+    v.yAxis = axis("V");
+    const band = d.resolution !== "raw";
+    v.series = [
+      ...(band ? [
+        { name: "Low", type: "line", stack: "band", showSymbol: false, data: pts.map(p => [p[0], p[1]]), lineStyle: { opacity: 0 }, itemStyle: { color: k.voltage }, tooltip: { show: true } },
+        { name: "High", type: "line", stack: "band", showSymbol: false, data: pts.map(p => [p[0], p[3] - p[1]]), lineStyle: { opacity: 0 }, areaStyle: { color: k.voltage, opacity: 0.18 }, itemStyle: { color: k.voltage }, tooltip: { valueFormatter: () => "" } },
+      ] : []),
+      { name: "Voltage", type: "line", showSymbol: false, data: pts.map(p => [p[0], p[2]]), lineStyle: { width: 1.5, color: k.voltage }, itemStyle: { color: k.voltage },
+        markArea: TR.rangeBand(), markLine: { symbol: "none", silent: false, data: marks } },
+    ];
+    charts.v.setOption(v, true);
+    const line = (chart, name, idx, color, scale, fmt) => {
+      const o = base(); o.legend.show = false; o.yAxis = axis(name, fmt);
+      o.series = [{ name, type: "line", showSymbol: false, data: pts.filter(p => p[idx] !== null).map(p => [p[0], p[idx] * scale]), lineStyle: { width: 1.2, color }, itemStyle: { color } }];
+      chart.setOption(o, true);
+    };
+    line(charts.h, "Hi-Fi", 4, k.hifi, 1);
+    line(charts.f, "Hz", 5, k.frequency, 1, v => v.toFixed(3));
+    if (d.resolution === "raw") {
+      const o = base(); o.legend.show = false; o.yAxis = axis("THD %");
+      o.series = [{ name: "THD %", type: "line", step: "end", showSymbol: false, data: (d.thd || []).map(([t, x]) => [t, x * 100]), lineStyle: { color: k.thd }, itemStyle: { color: k.thd } }];
+      charts.t.setOption(o, true);
+    } else line(charts.t, "THD %", 6, k.thd, 100);
+  }
+  document.querySelectorAll("#ranges button").forEach(b => b.addEventListener("click", () => {
+    range = b.dataset.r; history.replaceState(null, "", `?range=${range}`); load().catch(console.error);
+  }));
+  const sel = document.getElementById("serial");
+  if (sel) sel.addEventListener("change", () => { serial = sel.value; load(); });
+  load().catch(console.error);
+})();
+</script>
+{% endblock %}

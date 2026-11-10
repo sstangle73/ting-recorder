@@ -1,0 +1,37 @@
+# Lint and test on every push and merge request. ECR Public's copy of the Docker Official image, outside Docker
+# Hub's anonymous pull limit.
+image: public.ecr.aws/docker/library/python:3.13-slim
+
+stages:
+  - lint
+  - test
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+cache:
+  paths:
+    - .cache/pip
+
+lint:
+  stage: lint
+  script:
+    - pip install "ruff>=0.6"
+    - ruff check .
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+test:
+  stage: test
+  script:
+    - pip install -e ".[test]"
+    - pytest -q --junitxml=test-results/junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: test-results/junit.xml
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"

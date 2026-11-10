@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Events</h1>
+<div class="controls" id="ranges">
+  <button data-r="24h">24 hours</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button><button data-r="1y">1 year</button>
+  <select id="source"><option value="">Everything</option><option value="ting">Ting's notifications</option><option value="recorder">Found by the recorder</option></select>
+</div>
+<div class="panel">
+  <p class="muted">Ting's notifications are what the Ting app alerts on. The recorder adds what it finds in the 4-a-second data: sags below {{ sag_below }} V and swells above {{ swell_above }} V, and silences of a minute or more, which it marks as a power cut when the sensor comes back restarted.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>What</th><th>When</th><th>How long</th><th>Detail</th><th>From</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+(() => {
+  let range = new URLSearchParams(location.search).get("range") || "30d";
+  let serial = TR.serial();
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function dur(e) {
+    const s = (e.detail && e.detail.seconds) || (e.end_ms - e.start_ms) / 1000;
+    if (!s) return "–";
+    if (s < 60) return `${s.toFixed(s < 10 ? 2 : 0)} s`;
+    if (s < 3600) return `${(s / 60).toFixed(1)} min`;
+    return `${(s / 3600).toFixed(1)} h`;
+  }
+  function detail(e) {
+    const d = e.detail || {};
+    if (d.min_volts) return `lowest ${d.min_volts} V`;
+    if (d.max_volts) return `highest ${d.max_volts} V`;
+    return esc([d.title, d.message].filter(Boolean).join(": "));
+  }
+  async function load() {
+    document.querySelectorAll("#ranges button").forEach(b => b.classList.toggle("on", b.dataset.r === range));
+    const src = document.getElementById("source").value;
+    const d = await TR.get(`/api/v1/events?${TR.qs({ serial, range })}`);
+    const evs = d.events.filter(e => !src || e.source === src);
+    const rows = evs.map(e => {
+      const info = TR.eventInfo(e.kind);
+      const zoom = `/history?range=2h`;
+      return `<tr><td><span style="color:${TR.css(info.color)}">${info.glyph}</span> ${esc(info.word)}</td>`
+        + `<td class="num">${TR.fmtTime(e.start_ms)}</td><td class="num">${dur(e)}</td><td>${detail(e)}</td>`
+        + `<td class="muted">${e.source === "ting" ? "Ting" : "recorder"}</td></tr>`;
+    });
+    document.getElementById("rows").innerHTML = rows.join("") || '<tr><td colspan="5" class="muted">Nothing in this range.</td></tr>';
+  }
+  document.querySelectorAll("#ranges button").forEach(b => b.addEventListener("click", () => { range = b.dataset.r; load(); }));
+  document.getElementById("source").addEventListener("change", load);
+  const sel = document.getElementById("serial");
+  if (sel) sel.addEventListener("change", () => { serial = sel.value; load(); });
+  load().catch(console.error);
+})();
+</script>
+{% endblock %}

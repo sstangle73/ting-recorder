@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Power quality</h1>
+<div class="controls" id="ranges">
+  <button data-r="24h">24 hours</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button><button data-r="1y">1 year</button>
+</div>
+<div class="grid">
+  <div class="tile"><div class="label">Time inside Range A</div><div class="value" id="inr">–</div><div class="sub">{{ range_a[0] }}–{{ range_a[1] }} V (ANSI C84.1)</div></div>
+  <div class="tile"><div class="label">Lowest / highest</div><div class="value" id="minmax">–</div><div class="sub">V, any reading</div></div>
+  <div class="tile"><div class="label">Average voltage</div><div class="value" id="avg">–</div><div class="sub">nominal {{ nominal }} V</div></div>
+  <div class="tile"><div class="label">Average THD</div><div class="value" id="thd">–</div><div class="sub">%</div></div>
+  <div class="tile"><div class="label">Frequency range</div><div class="value" id="freq">–</div><div class="sub" id="freqs">Hz</div></div>
+  <div class="tile"><div class="label">Sags / swells</div><div class="value" id="ss">–</div><div class="sub">found by the recorder</div></div>
+</div>
+<div class="panel" style="margin-top:14px">
+  <h2>How often each voltage occurred (minute averages)</h2>
+  <div class="key"><span><b style="color:var(--voltage)">█</b> Minutes at that voltage</span><span><b style="color:var(--band-edge)">▭</b> Range A</span></div>
+  <div id="hist" class="chart"></div>
+</div>
+<div class="panel">
+  <h2>Each day</h2>
+  <div class="key"><span><b style="color:var(--voltage)">━</b> % inside Range A (left)</span><span><b style="color:var(--hifi)">▼</b> Sags (right)</span><span><b style="color:var(--frequency)">▲</b> Swells (right)</span></div>
+  <div id="daily" class="chart"></div>
+</div>
+<div class="panel">
+  <h2>THD and Hi-Fi by day</h2>
+  <div class="key"><span><b style="color:var(--thd)">━</b> THD % (left)</span><span><b style="color:var(--hifi)">┅</b> Hi-Fi (right)</span><span>Hi-Fi has no published unit: compare it with its own usual level.</span></div>
+  <div id="noise" class="chart"></div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+(() => {
+  let range = new URLSearchParams(location.search).get("range") || "30d";
+  let serial = TR.serial();
+  const charts = { h: TR.chart(document.getElementById("hist")), d: TR.chart(document.getElementById("daily")), n: TR.chart(document.getElementById("noise")) };
+  async function load() {
+    document.querySelectorAll("#ranges button").forEach(b => b.classList.toggle("on", b.dataset.r === range));
+    const q = await TR.get(`/api/v1/quality?${TR.qs({ serial, range })}`);
+    const k = TR.colors();
+    document.getElementById("inr").textContent = q.in_range === null ? "–" : `${TR.num(q.in_range * 100, 2)} %`;
+    document.getElementById("minmax").textContent = `${TR.num(q.v_min, 1)} / ${TR.num(q.v_max, 1)}`;
+    document.getElementById("avg").textContent = `${TR.num(q.v_avg, 1)} V`;
+    document.getElementById("thd").textContent = q.thd_avg === null ? "–" : TR.num(q.thd_avg * 100, 2);
+    const nomF = q.f_min !== null && (q.f_min + q.f_max) / 2 > 55 ? 60 : 50;
+    document.getElementById("freq").textContent = q.f_min === null ? "–" : `±${TR.num(Math.max(nomF - q.f_min, q.f_max - nomF), 3)}`;
+    document.getElementById("freqs").textContent = q.f_min === null ? "Hz" : `Hz around ${nomF}: ${TR.num(q.f_min, 3)} to ${TR.num(q.f_max, 3)}`;
+    const total = (kind) => (q.event_counts[kind] || []).reduce((a, [, n]) => a + n, 0);
+    document.getElementById("ss").textContent = `▼ ${total("sag")} / ▲ ${total("swell")}`;
+    const axisY = (name, fmt) => ({ type: "value", name, axisLabel: { color: k.muted, formatter: fmt }, splitLine: { lineStyle: { color: k.line } } });
+    charts.h.setOption({
+      animation: false, textStyle: { color: k.text }, grid: { left: 60, right: 24, top: 36, bottom: 40 },
+      tooltip: { trigger: "axis", formatter: (ps) => `${ps[0].value[0].toFixed(1)} V: <b>${ps[0].value[1]}</b> minutes` },
+      xAxis: { type: "value", scale: true, name: "V", axisLabel: { color: k.muted }, splitLine: { show: false } },
+      yAxis: axisY("minutes"),
+      series: [{ type: "bar", barWidth: "90%", data: q.histogram, itemStyle: { color: k.voltage },
+                 markArea: { silent: true, itemStyle: { color: k.band, borderColor: k.bandEdge, borderType: "dashed", borderWidth: 1 },
+                             data: [[{ xAxis: q.range_a[0] }, { xAxis: q.range_a[1] }]] } }],
+    }, true);
+    const day = (arr) => new Map(arr || []);
+    const sags = day(q.event_counts.sag), swells = day(q.event_counts.swell);
+    const base = TR.baseOption();
+    base.xAxis.axisLabel.formatter = (v) => TR.fmtDay(v);
+    base.legend.show = false;
+    base.dataZoom = [];
+    base.grid.bottom = 30;
+    charts.d.setOption({ ...base,
+      yAxis: [axisY("% in Range A", v => v.toFixed(0)), { ...axisY("count"), splitLine: { show: false }, minInterval: 1 }],
+      series: [
+        { name: "% in Range A", type: "line", data: q.daily.map(r => [r[0], r[3] * 100]), lineStyle: { color: k.voltage }, itemStyle: { color: k.voltage }, symbol: "circle" },
+        { name: "Sags", type: "bar", yAxisIndex: 1, data: q.daily.map(r => [r[0], sags.get(r[0]) || 0]), itemStyle: { color: k.hifi, decal: { symbol: "triangle", dashArrayX: 6, dashArrayY: 4, rotation: 3.14 } } },
+        { name: "Swells", type: "bar", yAxisIndex: 1, data: q.daily.map(r => [r[0], swells.get(r[0]) || 0]), itemStyle: { color: k.frequency, decal: { symbol: "triangle", dashArrayX: 6, dashArrayY: 4 } } },
+      ] }, true);
+    charts.n.setOption({ ...base,
+      yAxis: [axisY("THD %"), { ...axisY("Hi-Fi"), splitLine: { show: false } }],
+      series: [
+        { name: "THD %", type: "line", data: q.daily.map(r => [r[0], r[4] === null ? null : r[4] * 100]), lineStyle: { color: k.thd }, itemStyle: { color: k.thd }, symbol: "rect" },
+        { name: "Hi-Fi", type: "line", yAxisIndex: 1, data: q.daily.map(r => [r[0], r[7]]), lineStyle: { color: k.hifi, type: "dotted" }, itemStyle: { color: k.hifi }, symbol: "triangle" },
+      ] }, true);
+  }
+  document.querySelectorAll("#ranges button").forEach(b => b.addEventListener("click", () => { range = b.dataset.r; load(); }));
+  const sel = document.getElementById("serial");
+  if (sel) sel.addEventListener("change", () => { serial = sel.value; load(); });
+  load().catch(console.error);
+})();
+</script>
+{% endblock %}

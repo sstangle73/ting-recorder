@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Sign in</h1>
+<form class="login panel" method="post" action="/login">
+  <label for="token">Recorder token</label>
+  <input id="token" name="token" type="password" autocomplete="current-password" autofocus required>
+  {% if error %}<p class="status bad">■ {{ error }}</p>{% endif %}
+  <button type="submit">Sign in</button>
+  <p class="muted">The token is in the recorder's <code>RECORDER_TOKEN</code> setting or its token file. This browser stays signed in for 90 days.</p>
+</form>
+{% endblock %}

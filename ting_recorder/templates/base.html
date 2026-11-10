@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Ting recorder</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" integrity="sha384-Mx5lkUEQPM1pOJCwFtUICyX45KNojXbkWdYhkKUKsbv391mavbfoAmONbzkgYPzR" crossorigin="anonymous"></script>
+  <script id="cfg" type="application/json">{{ {"tz": tz, "sensors": sensors, "range_a": range_a, "nominal": nominal, "sag_below": sag_below, "swell_above": swell_above} | tojson }}</script>
+  <script src="/static/app.js"></script>
+</head>
+<body>
+<header>
+  <span class="brand">Ting recorder</span>
+  <nav>
+    <a href="/" class="{{ 'on' if page == 'live' }}">Live</a>
+    <a href="/history" class="{{ 'on' if page == 'history' }}">History</a>
+    <a href="/events" class="{{ 'on' if page == 'events' }}">Events</a>
+    <a href="/quality" class="{{ 'on' if page == 'quality' }}">Power quality</a>
+    <a href="/status" class="{{ 'on' if page == 'health' }}">Status</a>
+  </nav>
+  <span class="right">
+    {% if sensors|length > 1 %}
+    <label>Sensor <select id="serial">{% for s in sensors %}<option value="{{ s.serial }}">{{ s.name }}</option>{% endfor %}</select></label>
+    {% endif %}
+    {% if demo %}<b>◆ Demo data</b>{% endif %}
+  </span>
+</header>
+<main>
+{% block body %}{% endblock %}
+</main>
+<footer>ting-recorder {{ version }} · Unofficial: not affiliated with Whisker Labs. Times in {{ tz }}.</footer>
+{% block script %}{% endblock %}
+</body>
+</html>
