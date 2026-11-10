@@ -86,7 +86,7 @@ def render(rec: Any) -> str:
     with contextlib.suppress(OSError):
         b.add("ting_db_bytes", rec.store.path.stat().st_size)
     for serial in sorted(set(rec.serials) | set(rec.store.latest)):
-        name = rec.cfg.name_for(serial)
+        name = rec.name_for(serial)
         lab = {"serial": serial, "name": name}
         latest = rec.store.latest.get(serial)
         if latest and latest.ts_ms:

@@ -68,7 +68,7 @@ def create_app(rec: Any) -> FastAPI:
         lo, hi = rec.cfg.range_a
         ctx = {
             "title": title, "page": name, "version": __version__, "demo": rec.cfg.demo,
-            "tz": str(rec.cfg.tz.key), "sensors": [{"serial": s, "name": rec.cfg.name_for(s)} for s in rec.serials],
+            "tz": str(rec.cfg.tz.key), "sensors": [{"serial": s, "name": rec.name_for(s)} for s in rec.serials],
             "range_a": [lo, hi], "nominal": rec.cfg.nominal_volts, "sag_below": rec.cfg.sag_below,
             "swell_above": rec.cfg.swell_above, "signed_in": bool(token()), **extra,
         }
@@ -132,7 +132,7 @@ def create_app(rec: Any) -> FastAPI:
             session = rec.sessions.get(serial)
             out.append({
                 "serial": serial,
-                "name": rec.cfg.name_for(serial),
+                "name": rec.name_for(serial),
                 "firmware": st.firmware if st else None,
                 "hazard": st.hazard if st else "unknown",
                 "hazard_words": rest.HAZARD_WORDS[st.hazard if st else "unknown"],

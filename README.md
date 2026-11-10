@@ -61,7 +61,7 @@ All from the environment:
 | `TING_SECRETS_DIR` | `/run/secrets/ting` | holds `email` and `password` |
 | `TZ` | `UTC` | time zone for pages, CSV and the daily jobs |
 | `TING_SERIALS` | all on the account | comma-separated serials to record |
-| `TING_NAMES` | | `serial=name,...` friendly names |
+| `TING_NAMES` | the sensor's name in the Ting app | `serial=name,...` to name sensors yourself |
 | `NOMINAL_VOLTS` | `120` | 230 in most of Europe; Range A is ±`RANGE_A_PERCENT` (5) of it |
 | `SAG_PERCENT`, `SWELL_PERCENT` | `10`, `10` | a sag is below nominal −10 %, a swell above +10 % |
 | `GAP_SECONDS` | `60` | a silence at least this long is an event |

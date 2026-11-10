@@ -123,7 +123,7 @@ class Publisher:
                         if loop.time() >= next_discovery:
                             for serial in self.rec.serials:
                                 for topic, cfg in discovery(self.prefix, self.discovery_prefix, serial,
-                                                            self.rec.cfg.name_for(serial)):
+                                                            self.rec.name_for(serial)):
                                     await client.publish(topic, json.dumps(cfg), qos=1, retain=True)
                             next_discovery = loop.time() + DISCOVERY_EVERY
                         for serial in self.rec.serials:

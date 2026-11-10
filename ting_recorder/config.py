@@ -106,9 +106,6 @@ class Config:
     def swell_above(self) -> float:
         return round(self.nominal_volts * (1 + self.swell_pct / 100), 3)
 
-    def name_for(self, serial: str) -> str:
-        return self.names.get(serial, serial)
-
 
 def load(env: dict[str, str] | None = None) -> Config:
     env = dict(os.environ if env is None else env)

@@ -60,6 +60,11 @@ class Recorder:
         self.stop = asyncio.Event()
         self._http: aiohttp.ClientSession | None = None
         self._tasks: list[asyncio.Task[Any]] = []
+        self.device_names: dict[str, str] = {}
+
+    def name_for(self, serial: str) -> str:
+        """TING_NAMES first, then the name the sensor has in the Ting app, then its serial."""
+        return self.cfg.names.get(serial) or self.device_names.get(serial) or serial
 
     # ---- lifecycle -------------------------------------------------------------------------------------------
 
@@ -85,9 +90,11 @@ class Recorder:
             self.api = rest.Api(self._http, self.cfg.api_url)
             self._tasks += [asyncio.create_task(self.identities.watch(self.stop), name="credentials"),
                             asyncio.create_task(self._devices_loop(), name="devices"),
-                            asyncio.create_task(self._loop(self._poll_rest, self.cfg.rest_interval), name="rest"),
-                            asyncio.create_task(self._loop(self._poll_notifications,
-                                                           self.cfg.notifications_interval), name="notifications")]
+                            asyncio.create_task(self._rest_loop(self._poll_rest, self.cfg.rest_interval, "user"),
+                                                name="rest"),
+                            asyncio.create_task(self._rest_loop(self._poll_notifications,
+                                                                self.cfg.notifications_interval, "notifications"),
+                                                name="notifications")]
         if self.cfg.mqtt_url:
             from .mqtt import Publisher
 
@@ -113,6 +120,21 @@ class Recorder:
                 log.exception("%s failed", getattr(fn, "__name__", fn))
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self.stop.wait(), every)
+
+    async def _rest_loop(self, fn: Any, every: float, key: str) -> None:
+        """Like _loop, but after a poll that failed for want of a sign-in, the next sign-in wakes it at once."""
+        while not self.stop.is_set():
+            try:
+                await fn()
+            except Exception:  # noqa: BLE001
+                log.exception("%s failed", getattr(fn, "__name__", fn))
+            assert self.identities is not None
+            waits = [asyncio.create_task(self.stop.wait())]
+            if key in self.rest_errors:
+                waits.append(asyncio.create_task(self.identities.wait(every)))
+            done, pending = await asyncio.wait(waits, timeout=every, return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
 
     async def _daily(self, at: tuple[int, int], fn: Any) -> None:
         while not self.stop.is_set():
@@ -156,6 +178,9 @@ class Recorder:
         assert self.api is not None and self._http is not None and self.identities is not None
         user = await self._get(self.api.user)
         found = [d["serialNumber"] for d in rest.devices(user)]
+        for d in rest.devices(user):
+            if isinstance(d.get("name"), str) and d["name"].strip():
+                self.device_names[d["serialNumber"]] = d["name"].strip()
         wanted = [s for s in found if not self.cfg.serials or s in self.cfg.serials]
         if self.cfg.serials:
             for s in self.cfg.serials:
@@ -168,7 +193,7 @@ class Recorder:
                                      stale=self.cfg.stale_seconds, on_event=self.on_event)
                 session.task = asyncio.create_task(session.run(self.stop), name=f"hub {serial}")  # type: ignore[attr-defined]
                 self.sessions[serial] = session
-                log.info("streaming %s (%s)", serial, self.cfg.name_for(serial))
+                log.info("streaming %s (%s)", serial, self.name_for(serial))
 
     async def _get(self, call: Any) -> Any:
         """One REST call with the identity in use; on 401 renew once and try again."""

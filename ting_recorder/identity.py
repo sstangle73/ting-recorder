@@ -37,7 +37,8 @@ class Unavailable(Exception):
     """No identity now; `retry_in` seconds is a hint."""
 
     def __init__(self, reason: str, retry_in: float) -> None:
-        super().__init__(f"{reason}; retry in {retry_in:.0f} s")
+        when = "when the credentials files change" if retry_in == float("inf") else f"in {retry_in:.0f} s"
+        super().__init__(f"{reason}; retry {when}")
         self.reason = reason
         self.retry_in = retry_in
 
@@ -110,7 +111,7 @@ class IdentityManager:
                 return self.current
             now = self.monotonic()
             if self.state == HOLD and now < self._hold_until:
-                raise Unavailable("sign-in held after a refusal", self._hold_until - now)
+                raise Unavailable(f"sign-in held ({self.last_error})", self._hold_until - now)
             if self.state == BACKOFF and now < self._retry_at:
                 raise Unavailable("sign-in backing off", self._retry_at - now)
             while self._recent and now - self._recent[0] >= 3600:

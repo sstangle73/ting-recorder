@@ -20,7 +20,7 @@ def cloud(fake_cognito: FakeCognito, hub: FakeHub, hazard: str = "NoHazards") ->
     async def user(request: web.Request) -> web.Response:
         assert request.match_info["uid"] == USER_ID
         assert request.headers["Authorization"].startswith("Bearer ")
-        return web.json_response({"devices": [{"serialNumber": SERIAL, "version": "SparkFault 2.6.17", "siteId": 9,
+        return web.json_response({"devices": [{"serialNumber": SERIAL, "name": "Kitchen", "version": "SparkFault 2.6.17", "siteId": 9,
                                                "isFire": False, "fireHazardStatus": {"efhStatus": {"status": hazard}}}]})
 
     async def conditions(request: web.Request) -> web.Response:
@@ -80,3 +80,37 @@ async def test_recorder_end_to_end(tmp_path):
     rows = __import__("sqlite3").connect(tmp_path / "t.db").execute(
         "SELECT kind FROM sessions ORDER BY id").fetchall()
     assert [r[0] for r in rows][0] == "started" and ("stopped",) in rows
+
+
+async def test_late_credentials_sign_in_and_poll_at_once_with_the_app_name(tmp_path):
+    """No login at start; once the files appear the next check signs in, and the hazard poll follows at once
+    (not after REST_INTERVAL_SECONDS). With no TING_NAMES the sensor carries its name from the Ting app."""
+    fc, hub = FakeCognito(), FakeHub()
+    now = datetime.now(UTC).replace(microsecond=0)
+    hub.frames.append(combo_frame(SERIAL, now, 120.5))
+    srv = TestServer(cloud(fc, hub))
+    await srv.start_server()
+    base = str(srv.make_url("")).rstrip("/")
+    (tmp_path / "s").mkdir()
+    cfg = config.load({"DB_PATH": str(tmp_path / "t.db"), "TING_SECRETS_DIR": str(tmp_path / "s"),
+                       "TING_COGNITO_URL": base + "/", "TING_API_URL": base,
+                       "TING_HUB_URL": base.replace("http", "ws") + "/dataHub"})
+    rec = Recorder(cfg)
+    await rec.start()
+    try:
+        async with asyncio.timeout(5):
+            while "user" not in rec.rest_errors:
+                await asyncio.sleep(0.05)
+        assert "credentials files change" in rec.rest_errors["user"]
+        (tmp_path / "s" / "email").write_text(fc.username)
+        (tmp_path / "s" / "password").write_text(fc.password)
+        assert rec.identities is not None and rec.identities.check_credentials()
+        async with asyncio.timeout(5):
+            while not (rec.device_states and rec.store.written >= 1):
+                await asyncio.sleep(0.05)
+        assert "user" not in rec.rest_errors
+        assert rec.name_for(SERIAL) == "Kitchen"
+        assert f'ting_stream_up{{serial="{SERIAL}",name="Kitchen"}} 1' in metrics.render(rec)
+    finally:
+        await rec.close()
+        await srv.close()
