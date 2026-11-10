@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 
 import pytest
@@ -35,6 +36,8 @@ def client(rec):
 def test_pages_render(client, path):
     r = client.get(path)
     assert r.status_code == 200 and "Ting recorder" in r.text and "Unofficial" in r.text
+    # Scripts and styles carry a hash of their content, so an update never meets a cached old app.js.
+    assert re.search(r'/static/app\.js\?v=[0-9a-f]{12}"', r.text) and "/static/style.css?v=" in r.text
 
 
 def test_sensors_api(client):

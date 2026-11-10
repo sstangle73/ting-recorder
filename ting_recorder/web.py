@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import hashlib
 import io
 import time
 from datetime import datetime
@@ -29,6 +30,10 @@ def create_app(rec: Any) -> FastAPI:
     app = FastAPI(title="ting-recorder", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
+    # The pages ask for /static/app.js?v=<hash of the files>, so a browser holding an older copy fetches the new one
+    # after an update instead of running new pages against old scripts.
+    asset_v = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((HERE / "static").iterdir())
+                                      if f.is_file())).hexdigest()[:12]
 
     def token() -> str:
         return auth.resolve_token(rec.cfg.token, rec.cfg.token_file)
@@ -67,7 +72,7 @@ def create_app(rec: Any) -> FastAPI:
     def page(request: Request, name: str, title: str, **extra: Any) -> HTMLResponse:
         lo, hi = rec.cfg.range_a
         ctx = {
-            "title": title, "page": name, "version": __version__, "demo": rec.cfg.demo,
+            "title": title, "page": name, "version": __version__, "asset_v": asset_v, "demo": rec.cfg.demo,
             "tz": str(rec.cfg.tz.key), "sensors": [{"serial": s, "name": rec.name_for(s)} for s in rec.serials],
             "range_a": [lo, hi], "nominal": rec.cfg.nominal_volts, "sag_below": rec.cfg.sag_below,
             "swell_above": rec.cfg.swell_above, "signed_in": bool(token()), **extra,
@@ -174,7 +179,7 @@ def create_app(rec: Any) -> FastAPI:
         a, b = window(range, start, end)
         if b - a <= queries.RAW_MAX_MS:
             rec.store.flush()
-        return {"serial": s, "start": a, "end": b, **await read(queries.history, s, a, b)}
+        return {"serial": s, "start": a, "end": b, **await read(queries.history, s, a, b, rec.cfg.tz)}
 
     @app.get("/api/v1/events")
     async def events(serial: str | None = None, range: str | None = "30d",  # noqa: A002
@@ -187,7 +192,7 @@ def create_app(rec: Any) -> FastAPI:
                       start: int | None = None, end: int | None = None) -> dict[str, Any]:
         s = serial_or_404(serial)
         a, b = window(range, start, end)
-        data = await read(queries.quality, s, a, b, rec.cfg.nominal_volts)
+        data = await read(queries.quality, s, a, b, rec.cfg.nominal_volts, rec.cfg.tz)
         lo, hi = rec.cfg.range_a
         return {"serial": s, "start": a, "end": b, "range_a": [lo, hi], **data}
 

@@ -9,7 +9,7 @@
 </div>
 <div class="panel">
   <h2>Voltage</h2>
-  <div class="key"><span><b style="color:var(--voltage)">━</b> Average</span><span><b style="color:var(--voltage)">▒</b> Low to high</span><span><b style="color:var(--band-edge)">▭</b> Range A</span><span>Event marks: ▼ sag · ▲ swell · ■ cut or outage · ● silent · ◆ not recorded</span></div>
+  <div class="key"><span><b style="color:var(--voltage)">━</b> Average</span><span><b style="color:var(--voltage)">▒</b> Low to high</span><span><b style="color:var(--band-edge)">╌</b> Range A limits, shaded between</span><span>Event marks: ▼ sag · ▲ swell · ■ cut or outage · ● silent · ◆ not recorded</span></div>
   <div id="vchart" class="chart"></div>
 </div>
 <div class="panel"><h2>Hi-Fi</h2><div id="hchart" class="chart small"></div></div>
@@ -45,17 +45,17 @@
       return { xAxis: e.start_ms, name: info.word, label: { formatter: info.glyph, color: TR.css(info.color), fontSize: 14 },
                lineStyle: { color: TR.css(info.color), type: "dashed", width: 1 } };
     });
-    const base = () => { const o = TR.baseOption(); o.xAxis.axisLabel.formatter = xfmt(span); o.xAxis.min = d.start; o.xAxis.max = d.end; return o; };
+    const base = () => { const o = TR.baseOption(d.resolution === "day" ? TR.fmtDay : TR.fmtTime); o.xAxis.axisLabel.formatter = xfmt(span); o.xAxis.min = d.start; o.xAxis.max = d.end; return o; };
     const v = base();
     v.yAxis = axis("V");
     const band = d.resolution !== "raw";
     v.series = [
       ...(band ? [
         { name: "Low", type: "line", stack: "band", showSymbol: false, data: pts.map(p => [p[0], p[1]]), lineStyle: { opacity: 0 }, itemStyle: { color: k.voltage }, tooltip: { show: true } },
-        { name: "High", type: "line", stack: "band", showSymbol: false, data: pts.map(p => [p[0], p[3] - p[1]]), lineStyle: { opacity: 0 }, areaStyle: { color: k.voltage, opacity: 0.18 }, itemStyle: { color: k.voltage }, tooltip: { valueFormatter: () => "" } },
+        { name: "High", type: "line", stack: "band", showSymbol: false, data: pts.map(p => [p[0], p[3] - p[1], p[3]]), lineStyle: { opacity: 0 }, areaStyle: { color: k.voltage, opacity: 0.18 }, itemStyle: { color: k.voltage } },
       ] : []),
       { name: "Voltage", type: "line", showSymbol: false, data: pts.map(p => [p[0], p[2]]), lineStyle: { width: 1.5, color: k.voltage }, itemStyle: { color: k.voltage },
-        markArea: TR.rangeBand(), markLine: { symbol: "none", silent: false, data: marks } },
+        markArea: TR.rangeBand(), markLine: { symbol: "none", silent: false, data: [...TR.rangeEdges(), ...marks] } },
     ];
     charts.v.setOption(v, true);
     const line = (chart, name, idx, color, scale, fmt) => {
@@ -64,7 +64,7 @@
       chart.setOption(o, true);
     };
     line(charts.h, "Hi-Fi", 4, k.hifi, 1);
-    line(charts.f, "Hz", 5, k.frequency, 1, v => v.toFixed(3));
+    line(charts.f, "Hz", 5, k.frequency, 1);
     if (d.resolution === "raw") {
       const o = base(); o.legend.show = false; o.yAxis = axis("THD %");
       o.series = [{ name: "THD %", type: "line", step: "end", showSymbol: false, data: (d.thd || []).map(([t, x]) => [t, x * 100]), lineStyle: { color: k.thd }, itemStyle: { color: k.thd } }];

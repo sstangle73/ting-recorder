@@ -7,7 +7,7 @@
 </div>
 <div class="panel">
   <p class="muted">Ting's notifications are what the Ting app alerts on. The recorder adds what it finds in the 4-a-second data: sags below {{ sag_below }} V and swells above {{ swell_above }} V, and silences of a minute or more, which it marks as a power cut when the sensor comes back restarted.</p>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="stack">
     <thead><tr><th>What</th><th>When</th><th>How long</th><th>Detail</th><th>From</th></tr></thead>
     <tbody id="rows"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
   </table></div>
@@ -39,10 +39,11 @@
     const evs = d.events.filter(e => !src || e.source === src);
     const rows = evs.map(e => {
       const info = TR.eventInfo(e.kind);
-      const zoom = `/history?range=2h`;
-      return `<tr><td><span style="color:${TR.css(info.color)}">${info.glyph}</span> ${esc(info.word)}</td>`
-        + `<td class="num">${TR.fmtTime(e.start_ms)}</td><td class="num">${dur(e)}</td><td>${detail(e)}</td>`
-        + `<td class="muted">${e.source === "ting" ? "Ting" : "recorder"}</td></tr>`;
+      const what = detail(e);
+      return `<tr><td data-label="What"><span><span style="color:${TR.css(info.color)}">${info.glyph}</span> ${esc(info.word)}</span></td>`
+        + `<td class="num" data-label="When">${TR.fmtTime(e.start_ms)}</td><td class="num" data-label="How long">${dur(e)}</td>`
+        + `<td data-label="Detail">${what || '<span class="muted">–</span>'}</td>`
+        + `<td class="muted" data-label="From">${e.source === "ting" ? "Ting" : "recorder"}</td></tr>`;
     });
     document.getElementById("rows").innerHTML = rows.join("") || '<tr><td colspan="5" class="muted">Nothing in this range.</td></tr>';
   }

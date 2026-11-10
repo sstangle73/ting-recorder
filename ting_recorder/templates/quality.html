@@ -14,7 +14,7 @@
 </div>
 <div class="panel" style="margin-top:14px">
   <h2>How often each voltage occurred (minute averages)</h2>
-  <div class="key"><span><b style="color:var(--voltage)">█</b> Minutes at that voltage</span><span><b style="color:var(--band-edge)">▭</b> Range A</span></div>
+  <div class="key"><span><b style="color:var(--voltage)">█</b> Minutes at that voltage</span><span><b style="color:var(--band-edge)">╌</b> Range A limits, shaded between</span></div>
   <div id="hist" class="chart"></div>
 </div>
 <div class="panel">
@@ -48,28 +48,42 @@
     const total = (kind) => (q.event_counts[kind] || []).reduce((a, [, n]) => a + n, 0);
     document.getElementById("ss").textContent = `▼ ${total("sag")} / ▲ ${total("swell")}`;
     const axisY = (name, fmt) => ({ type: "value", name, axisLabel: { color: k.muted, formatter: fmt }, splitLine: { lineStyle: { color: k.line } } });
+    // Bins are bin_volts wide, centred on their value. The axis always shows all of Range A with a volt to spare, and
+    // stretches to take in every bin whole, so no bar or limit is cut off at the chart's edge.
+    const half = q.bin_volts / 2;
+    const bins = q.histogram.map(([v]) => v);
+    const xMin = Math.floor(Math.min(q.range_a[0] - 1, ...bins.map(v => v - half)));
+    const xMax = Math.ceil(Math.max(q.range_a[1] + 1, ...bins.map(v => v + half)));
     charts.h.setOption({
-      animation: false, textStyle: { color: k.text }, grid: { left: 60, right: 24, top: 36, bottom: 40 },
-      tooltip: { trigger: "axis", formatter: (ps) => `${ps[0].value[0].toFixed(1)} V: <b>${ps[0].value[1]}</b> minutes` },
-      xAxis: { type: "value", scale: true, name: "V", axisLabel: { color: k.muted }, splitLine: { show: false } },
+      animation: false, textStyle: { color: k.text }, grid: { left: 60, right: 20, top: 36, bottom: 52 },
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
+                 formatter: (ps) => `${(ps[0].value[0] - half).toFixed(2)}–${(ps[0].value[0] + half).toFixed(2)} V: <b>${ps[0].value[1]}</b> minutes` },
+      xAxis: { type: "value", min: xMin, max: xMax, name: "V (minute average)", nameLocation: "middle", nameGap: 28,
+               axisLabel: { color: k.muted, hideOverlap: true }, splitLine: { show: false } },
       yAxis: axisY("minutes"),
-      series: [{ type: "bar", barWidth: "90%", data: q.histogram, itemStyle: { color: k.voltage },
-                 markArea: { silent: true, itemStyle: { color: k.band, borderColor: k.bandEdge, borderType: "dashed", borderWidth: 1 },
-                             data: [[{ xAxis: q.range_a[0] }, { xAxis: q.range_a[1] }]] } }],
+      series: [{ type: "bar", barWidth: "85%", data: q.histogram, itemStyle: { color: k.voltage },
+                 markArea: { silent: true, itemStyle: { color: k.band }, data: [[{ xAxis: q.range_a[0] }, { xAxis: q.range_a[1] }]] },
+                 markLine: { symbol: "none", silent: true, label: { show: false },
+                             data: q.range_a.map(v => ({ xAxis: v, lineStyle: { color: k.bandEdge, type: "dashed", width: 1.2 } })) } }],
     }, true);
     const day = (arr) => new Map(arr || []);
     const sags = day(q.event_counts.sag), swells = day(q.event_counts.swell);
-    const base = TR.baseOption();
-    base.xAxis.axisLabel.formatter = (v) => TR.fmtDay(v);
+    const base = TR.baseOption(TR.fmtDay);
+    base.xAxis.axisLabel.formatter = (v) => TR.fmtShortDay(v);
+    base.xAxis.minInterval = 86400000;
     base.legend.show = false;
     base.dataZoom = [];
     base.grid.bottom = 30;
     charts.d.setOption({ ...base,
-      yAxis: [axisY("% in Range A", v => v.toFixed(0)), { ...axisY("count"), splitLine: { show: false }, minInterval: 1 }],
+      // The share sits near 100 % on a good supply: start the axis just under the lowest day so a dip shows.
+      yAxis: [{ ...axisY("% in Range A", v => Number.isInteger(v) ? String(v) : v.toFixed(1)), max: 100,
+                min: (e) => Math.max(0, Math.min(99, Math.floor(e.min) - 1)) },
+              { ...axisY("count"), splitLine: { show: false }, minInterval: 1, min: 0, max: (e) => Math.max(2, e.max + 1) }],
       series: [
-        { name: "% in Range A", type: "line", data: q.daily.map(r => [r[0], r[3] * 100]), lineStyle: { color: k.voltage }, itemStyle: { color: k.voltage }, symbol: "circle" },
-        { name: "Sags", type: "bar", yAxisIndex: 1, data: q.daily.map(r => [r[0], sags.get(r[0]) || 0]), itemStyle: { color: k.hifi, decal: { symbol: "triangle", dashArrayX: 6, dashArrayY: 4, rotation: 3.14 } } },
-        { name: "Swells", type: "bar", yAxisIndex: 1, data: q.daily.map(r => [r[0], swells.get(r[0]) || 0]), itemStyle: { color: k.frequency, decal: { symbol: "triangle", dashArrayX: 6, dashArrayY: 4 } } },
+        { name: "% in Range A", type: "line", data: q.daily.map(r => [r[0], r[3] === null ? null : r[3] * 100]), lineStyle: { color: k.voltage }, itemStyle: { color: k.voltage }, symbol: "circle", symbolSize: 5 },
+        // Days with a sag or swell only, as a ▼ or ▲ at the count: a shape as well as a colour, and big enough to see.
+        { name: "Sags", type: "scatter", yAxisIndex: 1, symbol: "triangle", symbolRotate: 180, symbolSize: 12, data: [...sags].map(([d, n]) => [d, n]), itemStyle: { color: k.hifi } },
+        { name: "Swells", type: "scatter", yAxisIndex: 1, symbol: "triangle", symbolSize: 12, data: [...swells].map(([d, n]) => [d, n]), itemStyle: { color: k.frequency } },
       ] }, true);
     charts.n.setOption({ ...base,
       yAxis: [axisY("THD %"), { ...axisY("Hi-Fi"), splitLine: { show: false } }],

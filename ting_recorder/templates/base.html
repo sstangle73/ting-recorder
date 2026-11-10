@@ -6,10 +6,10 @@
   <title>{{ title }} · Ting recorder</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" integrity="sha384-Mx5lkUEQPM1pOJCwFtUICyX45KNojXbkWdYhkKUKsbv391mavbfoAmONbzkgYPzR" crossorigin="anonymous"></script>
   <script id="cfg" type="application/json">{{ {"tz": tz, "sensors": sensors, "range_a": range_a, "nominal": nominal, "sag_below": sag_below, "swell_above": swell_above} | tojson }}</script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v={{ asset_v }}"></script>
 </head>
 <body>
 <header>

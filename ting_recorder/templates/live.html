@@ -11,7 +11,7 @@
 </div>
 <div class="panel" style="margin-top:14px">
   <h2>Last 15 minutes, 4 readings a second</h2>
-  <div class="key"><span><b style="color:var(--voltage)">━</b> Voltage</span><span><b style="color:var(--band-edge)">▭</b> ANSI Range A {{ range_a[0] }}–{{ range_a[1] }} V</span></div>
+  <div class="key"><span><b style="color:var(--voltage)">━</b> Voltage</span><span><b style="color:var(--band-edge)">╌</b> ANSI Range A limits, {{ range_a[0] }} and {{ range_a[1] }} V, shaded between</span></div>
   <div id="chart" class="chart"></div>
 </div>
 <div class="panel">
@@ -39,14 +39,15 @@
     const o = TR.baseOption();
     o.yAxis = { type: "value", scale: true, name: unit, axisLabel: { color: k.muted, formatter: fmt }, splitLine: { lineStyle: { color: k.line } } };
     o.series = [{ name, type: "line", showSymbol: false, sampling: "lttb", data: points.filter(p => p[idx] !== null).map(p => [p[0], p[idx]]),
-                  lineStyle: { width: 1.2, color }, itemStyle: { color }, ...(band ? { markArea: TR.rangeBand() } : {}) }];
+                  lineStyle: { width: 1.2, color }, itemStyle: { color },
+                  ...(band ? { markArea: TR.rangeBand(), markLine: { symbol: "none", silent: true, data: TR.rangeEdges() } } : {}) }];
     target.setOption(o, true);
   }
   function draw() {
     const k = TR.colors();
     one(chart, "Voltage", 1, k.voltage, "V", undefined, true);
     one(hchart, "Hi-Fi", 2, k.hifi, "Hi-Fi");
-    one(fchart, "Frequency", 3, k.frequency, "Hz", v => v.toFixed(3));
+    one(fchart, "Frequency", 3, k.frequency, "Hz");
   }
   async function loadChart(full) {
     const d = await TR.get(`/api/v1/live?${TR.qs({ serial, minutes: full ? 15 : 1 })}`);

@@ -2,9 +2,9 @@
 {% block body %}
 <h1>Status</h1>
 <div class="grid" id="tiles"></div>
-<div class="panel" style="margin-top:14px"><h2>Streams</h2><div class="table-wrap"><table><thead><tr><th>Sensor</th><th>State</th><th>Subscribed</th><th>Connects</th><th>Ends</th><th>Dropped</th></tr></thead><tbody id="streams"></tbody></table></div></div>
+<div class="panel" style="margin-top:14px"><h2>Streams</h2><div class="table-wrap"><table class="stack"><thead><tr><th>Sensor</th><th>State</th><th>Subscribed</th><th>Connects</th><th>Ends</th><th>Dropped</th></tr></thead><tbody id="streams"></tbody></table></div></div>
 <div class="panel"><h2>Stored</h2><div class="table-wrap"><table><tbody id="db"></tbody></table></div></div>
-<div class="panel"><h2>Recent connects and ends</h2><div class="table-wrap"><table><thead><tr><th>When</th><th>Sensor</th><th>What</th><th>Detail</th></tr></thead><tbody id="sessions"></tbody></table></div></div>
+<div class="panel"><h2>Recent connects and ends</h2><div class="table-wrap"><table class="stack"><thead><tr><th>When</th><th>Sensor</th><th>What</th><th>Detail</th></tr></thead><tbody id="sessions"></tbody></table></div></div>
 {% endblock %}
 {% block script %}
 <script>
@@ -24,7 +24,7 @@
       tile("Last backup", h.backup.last ? h.backup.last.slice(0, 16).replace("T", " ") : "–", `${h.backup.files.length} kept`),
       tile("MQTT", h.mqtt ? (h.mqtt.connected ? "● Connected" : "○ Down") : "off", h.mqtt ? `${h.mqtt.published} published` : "MQTT_URL not set", h.mqtt ? (h.mqtt.connected ? "ok" : "warn") : "idle"),
     ].join("");
-    document.getElementById("streams").innerHTML = h.streams.map(s => `<tr><td>${esc(s.serial)}</td><td>${s.connected ? '<span class="status ok">● Live</span>' : '<span class="status warn">○ Down</span>'}</td><td>${esc(s.subscribed.join(", "))}</td><td>${kv(s.connects)}</td><td>${kv(s.ends)}</td><td>${kv(s.discarded)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">${h.demo ? "Demo data: no stream." : "No stream yet."}</td></tr>`;
+    document.getElementById("streams").innerHTML = h.streams.map(s => `<tr><td data-label="Sensor">${esc(TR.cfg.sensors.find(x => x.serial === s.serial)?.name || s.serial)}</td><td data-label="State">${s.connected ? '<span class="status ok">● Live</span>' : '<span class="status warn">○ Down</span>'}</td><td data-label="Subscribed">${esc(s.subscribed.join(", "))}</td><td data-label="Connects">${kv(s.connects)}</td><td data-label="Ends">${kv(s.ends)}</td><td data-label="Dropped">${kv(s.discarded)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">${h.demo ? "Demo data: no stream." : "No stream yet."}</td></tr>`;
     const d = h.db;
     document.getElementById("db").innerHTML = [
       ["Minutes", d.minutes, d.minutes_first_ms ? `from ${TR.fmtDay(d.minutes_first_ms)}` : ""],
@@ -32,7 +32,7 @@
       ["Ting notifications", d.notifications, ""], ["Inferred events", d.events, ""],
       ["Raw readings kept", `${h.prune.raw_retention_days} days`, h.prune.last ? `last pruned ${h.prune.last.slice(0, 16).replace("T", " ")}` : ""],
     ].map(([a, b, c]) => `<tr><th>${a}</th><td class="num">${b}</td><td class="muted">${c}</td></tr>`).join("");
-    document.getElementById("sessions").innerHTML = h.sessions.map(s => `<tr><td class="num">${TR.fmtTime(s.ts_ms)}</td><td>${esc(s.serial || "recorder")}</td><td>${esc(s.kind)}</td><td class="muted">${esc(Object.entries(s.detail).map(([a, b]) => `${a}: ${b}`).join(", "))}</td></tr>`).join("");
+    document.getElementById("sessions").innerHTML = h.sessions.map(s => `<tr><td class="num" data-label="When">${TR.fmtTime(s.ts_ms)}</td><td data-label="Sensor">${esc(s.serial ? (TR.cfg.sensors.find(x => x.serial === s.serial)?.name || s.serial) : "recorder")}</td><td data-label="What">${esc(s.kind)}</td><td class="muted" data-label="Detail">${esc(Object.entries(s.detail).map(([a, b]) => `${a}: ${b}`).join(", ")) || "–"}</td></tr>`).join("");
   }
   load().catch(console.error);
   setInterval(() => load().catch(console.error), 15000);

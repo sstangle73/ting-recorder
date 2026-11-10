@@ -26,6 +26,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 20px; margin: 4px 0 12px; }
 h2 { font-size: 16px; margin: 0 0 8px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+.panel > p:first-child { margin-top: 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .tile .label { color: var(--muted); font-size: 13px; }
@@ -54,6 +55,11 @@ form.login input { width: 100%; font: inherit; padding: 8px; margin: 6px 0 10px;
 form.login button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--voltage); background: var(--voltage); color: #fff; }
 @media (max-width: 600px) {
   main { padding: 10px; }
+  /* Tables of more than three columns become one card per row, each value under its column's name. */
+  table.stack thead { display: none; }
+  table.stack tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  table.stack td { display: flex; gap: 10px; border: 0; padding: 2px 0; }
+  table.stack td[data-label]::before { content: attr(data-label); color: var(--muted); font-weight: 600; flex: 0 0 6.5em; }
   .tile .value { font-size: 22px; }
   .chart { height: 240px; }
 }

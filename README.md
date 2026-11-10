@@ -59,7 +59,7 @@ All from the environment:
 |---|---|---|
 | `TING_DEMO` | `0` | `1`: synthetic data, no account |
 | `TING_SECRETS_DIR` | `/run/secrets/ting` | holds `email` and `password` |
-| `TZ` | `UTC` | time zone for pages, CSV and the daily jobs |
+| `TZ` | `UTC` | time zone for pages, CSV, the daily jobs, and where a day starts in daily figures |
 | `TING_SERIALS` | all on the account | comma-separated serials to record |
 | `TING_NAMES` | the sensor's name in the Ting app | `serial=name,...` to name sensors yourself |
 | `NOMINAL_VOLTS` | `120` | 230 in most of Europe; Range A is ±`RANGE_A_PERCENT` (5) of it |
@@ -90,9 +90,9 @@ Read-only JSON. Fields are added, never renamed or removed; a breaking change wo
 |---|---|
 | `GET /api/v1/sensors` | every sensor: latest reading, last minute, hazard, outage, stream state |
 | `GET /api/v1/live?serial=&minutes=15` | `points`: `[ts, voltage, hifi, frequency]`, every reading |
-| `GET /api/v1/history?serial=&range=2h\|24h\|7d\|30d\|1y` (or `start`, `end`) | `resolution` (raw, minute, hour, day) and `points`: `[ts, v_min, v_avg, v_max, hifi, frequency, thd]` |
+| `GET /api/v1/history?serial=&range=2h\|24h\|7d\|30d\|1y` (or `start`, `end`) | `resolution` (raw, minute, hour, day) and `points`: `[ts, v_min, v_avg, v_max, hifi, frequency, thd]`; a day starts at midnight in `TZ` |
 | `GET /api/v1/events?serial=&range=` | Ting's notifications and the recorder's events, newest first |
-| `GET /api/v1/quality?serial=&range=` | Range A share, histogram, daily figures, event counts |
+| `GET /api/v1/quality?serial=&range=` | Range A share, a histogram of minute averages in `bin_volts`-wide bins (by centre), daily figures and event counts by day (from midnight in `TZ`) |
 | `GET /api/v1/health` | sign-in, streams, polls, storage, backups |
 | `GET /export/minutes.csv?serial=&range=` | per-minute rows in your time zone |
 

@@ -55,7 +55,8 @@ const TR = (() => {
     new ResizeObserver(() => c.resize()).observe(el);
     return c;
   }
-  function baseOption() {
+  // head formats the tooltip's time: fmtTime by default, fmtDay for charts with one point a day.
+  function baseOption(head = fmtTime) {
     const k = colors();
     return {
       animation: false,
@@ -65,27 +66,37 @@ const TR = (() => {
       tooltip: { trigger: "axis", formatter: (ps) => {
         const list = Array.isArray(ps) ? ps : [ps];
         if (!list.length) return "";
-        const head = fmtTime(list[0].value[0]);
+        const top = head(list[0].value[0]);
         const rows = list.filter(p => p.value[1] !== null && p.value[1] !== undefined && p.seriesName)
-          .map(p => `${p.marker} ${p.seriesName}: <b>${typeof p.value[1] === "number" ? p.value[1].toFixed(p.value[1] > 50 && p.value[1] < 70 ? 3 : 2) : p.value[1]}</b>`);
-        return [head, ...rows].join("<br>");
+          .map(p => {
+            // A stacked series (History's high) carries its real value third, after the gap it stacks.
+            const y = p.value.length > 2 && typeof p.value[2] === "number" ? p.value[2] : p.value[1];
+            return `${p.marker} ${p.seriesName}: <b>${typeof y === "number" ? y.toFixed(y > 50 && y < 70 ? 3 : 2) : y}</b>`;
+          });
+        return [top, ...rows].join("<br>");
       } },
       legend: { show: false },
-      xAxis: { type: "time", axisLabel: { color: k.muted, hideOverlap: true, formatter: (v) => fmtClock(v) },
+      // Labels show minutes at most, so ticks never come closer than a minute (or they repeat "9:58 PM").
+      xAxis: { type: "time", minInterval: 60000, axisLabel: { color: k.muted, hideOverlap: true, formatter: (v) => fmtClock(v) },
                axisLine: { lineStyle: { color: k.line } } },
       dataZoom: [{ type: "inside" }, { type: "slider", height: 18, bottom: 6 }],
     };
   }
+  // Range A as a shaded band, cut off where the axis ends, and its two limits as dashed lines. ECharts leaves out a
+  // mark line outside the axis, so a dashed line is always a real limit, never the edge of the chart.
   function rangeBand() {
+    return { silent: true, itemStyle: { color: colors().band }, data: [[{ yAxis: cfg.range_a[0] }, { yAxis: cfg.range_a[1] }]] };
+  }
+  function rangeEdges() {
     const k = colors();
-    return { silent: true, itemStyle: { color: k.band, borderColor: k.bandEdge, borderType: "dashed", borderWidth: 1 },
-             data: [[{ yAxis: cfg.range_a[0] }, { yAxis: cfg.range_a[1] }]] };
+    return cfg.range_a.map(v => ({ yAxis: v, label: { show: false }, emphasis: { disabled: true },
+                                   lineStyle: { color: k.bandEdge, type: "dashed", width: 1.2 } }));
   }
   const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null)).toString();
   const serial = () => {
     const sel = document.getElementById("serial");
     return sel ? sel.value : (cfg.sensors[0] || {}).serial;
   };
-  return { cfg, colors, fmtTime, fmtDay, fmtClock, fmtShortDay, num, get, voltStatus, HAZARD, eventInfo, chart, baseOption, rangeBand, qs,
+  return { cfg, colors, fmtTime, fmtDay, fmtClock, fmtShortDay, num, get, voltStatus, HAZARD, eventInfo, chart, baseOption, rangeBand, rangeEdges, qs,
            serial, css };
 })();
