@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import os
 import re
+import stat
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
 from ting_recorder import auth, config, demo, metrics, mqtt
-from ting_recorder.main import Recorder
+from ting_recorder.main import Recorder, main
 from ting_recorder.web import create_app
 
 
@@ -99,6 +101,118 @@ def test_token_guard(rec, tmp_path):
     assert "That token isn" in c.post("/login", data={"token": "wrong"}).text
     c.post("/login", data={"token": "s3cret"}, follow_redirects=False)
     assert c.get("/api/v1/sensors").status_code == 200  # the session cookie
+
+
+PUBLIC = {"/health", "/metrics", "/login", "/manifest.json"}
+
+
+def test_every_other_route_needs_the_token(rec):
+    # A new page or endpoint is guarded without anyone remembering to: only the public few answer without the token.
+    rec.cfg.token_file.write_text("s3cret\n")
+    app = create_app(rec)
+    c = TestClient(app)
+    gets = [r.path for r in app.routes if "GET" in getattr(r, "methods", ())]
+    assert "/api/v1/sensors" in gets and "/export/minutes.csv" in gets
+    for path in gets:
+        r = c.get(path, follow_redirects=False)
+        if path in PUBLIC:
+            assert r.status_code == 200, path
+        elif path.startswith(("/api/", "/export/")):
+            assert r.status_code == 401 and r.json() == {"error": "sign in required"}, path
+        else:
+            assert r.status_code == 303 and r.headers["location"] == "/login", path
+    assert c.get("/static/app.js").status_code == 200
+
+
+@pytest.mark.parametrize("headers", [
+    {"Sec-Fetch-Site": "same-origin"},  # sensorpush-recorder's GHSA-j7mj-3739-5mg9
+    {"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate"},
+    {"Origin": "http://testserver", "Referer": "http://testserver/"},
+    {"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1", "X-Forwarded-Proto": "https"},
+    {"Authorization": "Basic czNjcmV0"},
+    {"Authorization": "Bearer "},
+    {"Authorization": "bearer s3cret"},
+])
+def test_no_client_header_stands_in_for_the_token(rec, headers):
+    # Any client can send these, so none of them may prove anything.
+    rec.cfg.token_file.write_text("s3cret\n")
+    c = TestClient(create_app(rec))
+    assert c.get("/api/v1/sensors", headers=headers).status_code == 401
+    assert c.get("/", headers=headers, follow_redirects=False).status_code == 303
+
+
+def test_a_bearer_is_judged_alone(rec):
+    # A wrong bearer isn't rescued by a good session cookie riding along with it.
+    rec.cfg.token_file.write_text("s3cret\n")
+    c = TestClient(create_app(rec))
+    c.post("/login", data={"token": "s3cret"}, follow_redirects=False)
+    assert c.get("/api/v1/sensors").status_code == 200
+    assert c.get("/api/v1/sensors", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+
+def test_odd_input_is_refused_not_an_error(rec):
+    # Text that isn't ASCII used to raise in compare_digest (a 500); now it's only wrong.
+    rec.cfg.token_file.write_text("s3cret\n")
+    c = TestClient(create_app(rec))
+    assert c.get("/api/v1/sensors", headers={"Authorization": "Bearer s3crét".encode("latin-1")}).status_code == 401
+    r = c.post("/login", data={"token": "s3crét ☃"})
+    assert r.status_code == 200 and "That token isn" in r.text
+    for cookie in ["9999999999.é", "١٢.abc", "-1.abc", "x.y", "abc", ""]:
+        raw = f"{auth.COOKIE}={cookie}".encode()  # as raw bytes: the server reads them as latin-1
+        assert c.get("/api/v1/sensors", headers={"Cookie": raw}).status_code == 401, cookie
+
+
+def test_a_new_token_ends_old_sessions_without_a_restart(rec):
+    rec.cfg.token_file.write_text("first\n")
+    c = TestClient(create_app(rec))
+    c.post("/login", data={"token": "first"}, follow_redirects=False)
+    assert c.get("/api/v1/sensors").status_code == 200
+    rec.cfg.token_file.write_text("second\n")
+    assert c.get("/api/v1/sensors").status_code == 401
+    assert c.get("/api/v1/sensors", headers={"Authorization": "Bearer second"}).status_code == 200
+    rec.cfg.token_file.unlink()  # no token at all: open again, as documented
+    assert TestClient(create_app(rec)).get("/api/v1/sensors").status_code == 200
+
+
+def test_login_cookie_flags(rec):
+    rec.cfg.token_file.write_text("s3cret\n")
+    c = TestClient(create_app(rec))
+    r = c.post("/login", data={"token": "s3cret"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    cookie = r.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie and "max-age=7776000" in cookie
+    assert "s3cret" not in cookie  # a signed expiry, never the token itself
+    https = TestClient(create_app(rec), base_url="https://testserver")
+    assert "secure" in https.post("/login", data={"token": "s3cret"}, follow_redirects=False).headers["set-cookie"].lower()
+
+
+def test_new_token_command(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "recorder-token"
+    monkeypatch.setenv("TOKEN_FILE", str(path))
+    monkeypatch.delenv("RECORDER_TOKEN", raising=False)
+    with pytest.raises(SystemExit) as done:
+        main(["new-token"])
+    first = path.read_text().strip()
+    out = capsys.readouterr().out
+    assert done.value.code == 0 and re.fullmatch(r"[0-9a-f]{64}", first)
+    assert first not in out and "64-character" in out  # says how long, never what
+    if os.name == "posix":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    with pytest.raises(SystemExit) as done:  # an existing token is kept unless asked
+        main(["new-token"])
+    assert done.value.code == 1 and path.read_text().strip() == first
+    with pytest.raises(SystemExit) as done:
+        main(["new-token", "--replace"])
+    second = path.read_text().strip()
+    assert done.value.code == 0 and re.fullmatch(r"[0-9a-f]{64}", second) and second != first
+    assert not path.with_name("recorder-token.new").exists()
+    if os.name == "posix":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    monkeypatch.setenv("RECORDER_TOKEN", "from-env")  # the environment wins, so writing the file would do nothing
+    with pytest.raises(SystemExit) as done:
+        main(["new-token", "--replace"])
+    assert done.value.code == 1 and path.read_text().strip() == second
+    assert first not in capsys.readouterr().out + capsys.readouterr().err
 
 
 def test_session_cookie_expiry():

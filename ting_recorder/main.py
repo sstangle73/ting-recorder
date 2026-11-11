@@ -15,7 +15,7 @@ from typing import Any
 
 import aiohttp
 
-from . import __version__, config, demo, rest
+from . import __version__, auth, config, demo, rest
 from .cognito import Client
 from .hub import HubSession
 from .identity import Credentials, IdentityManager, Unavailable
@@ -328,15 +328,40 @@ class Recorder:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="ting-recorder", description=__doc__)
     parser.add_argument("--version", action="version", version=__version__)
-    parser.parse_args(argv)
+    parser.add_argument("command", nargs="?", choices=["serve", "new-token"], default="serve",
+                        help="serve (the default) runs the recorder; new-token writes a random sign-in token to "
+                             "TOKEN_FILE (owner-only) without showing it")
+    parser.add_argument("--replace", action="store_true", help="new-token: replace a token that is already there")
+    args = parser.parse_args(argv)
     try:
         cfg = config.load()
     except config.ConfigError as err:
         print(f"configuration: {err}", file=sys.stderr)
         raise SystemExit(2) from None
+    if args.command == "new-token":
+        raise SystemExit(_new_token(cfg, args.replace))
     logging.basicConfig(level=cfg.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
     asyncio.run(_serve(cfg))
+
+
+def _new_token(cfg: config.Config, replace: bool) -> int:
+    """Write a new token to the token file. Never prints it: only where it went and how long it is."""
+    if cfg.token:
+        print("RECORDER_TOKEN is set, and it wins over the token file: change it there instead.", file=sys.stderr)
+        return 1
+    token = auth.new_token()
+    try:
+        auth.write_token(cfg.token_file, token, replace=replace)
+    except FileExistsError:
+        print(f"{cfg.token_file} already holds a token; --replace makes a new one (and ends every browser session).",
+              file=sys.stderr)
+        return 1
+    except OSError as err:
+        print(f"couldn't write {cfg.token_file}: {err.strerror}", file=sys.stderr)
+        return 1
+    print(f"wrote a new {len(token)}-character token to {cfg.token_file} (owner-only); it is not shown")
+    return 0
 
 
 async def _serve(cfg: config.Config) -> None:
