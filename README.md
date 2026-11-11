@@ -47,6 +47,18 @@ You need a Ting, the e-mail and password of your Ting app account (an account wi
 
 It streams every sensor on the account unless `TING_SERIALS` names some.
 
+### Sign-in
+
+With no token, anyone who can reach the port can read everything. To require one:
+
+```bash
+docker compose exec ting-recorder ting-recorder new-token
+```
+
+That writes a random 64-character token to `/data/recorder-token` (`data/recorder-token` beside the compose file, readable by its owner only) and says how long it is, never what it is. Read it once on the host (`sudo cat data/recorder-token`) into your password manager. Each browser then signs in once at `/login` for a 90-day session cookie, and scripts send `Authorization: Bearer <token>`. The token is never put in a URL, where proxies and browser history would keep it.
+
+`/health`, `/metrics` (so Prometheus scrapes without the token), `/static/`, `/manifest.json` and `/login` stay open; every other page and endpoint needs the token or a session, and no other header stands in for them. The file is read on every request: `new-token --replace` takes effect at once and ends every session made with the old token. `RECORDER_TOKEN` in the environment wins over the file.
+
 ### How it treats your account
 
 Your Ting login is also your phone app's login, so the recorder is careful with it. One sign-in serves everything. A refused password or an unexpected two-step challenge stops it from trying again for 6 hours, unless you change the credentials files (it notices within a minute). It signs in at most 6 times an hour, renews with a refresh token rather than the password, and never logs the e-mail, password or a token. It never sends the stream's "release" command, which would cut off every other viewer of your Ting's live stream, the app included.
@@ -69,7 +81,7 @@ All from the environment:
 | `STALE_SECONDS` | `60` | reconnect the stream after this long without voltage |
 | `REST_INTERVAL_SECONDS`, `NOTIFICATIONS_INTERVAL_SECONDS` | `300`, `60` | how often it reads hazard status and the notification history |
 | `DB_PATH`, `BACKUP_DIR`, `BACKUP_KEEP` | `/data/ting.db`, `/data/backups`, `7` | a daily backup at 03:20 of everything except the raw readings; raw readings are pruned at 03:50 |
-| `RECORDER_TOKEN` or `TOKEN_FILE` | none, `/data/recorder-token` | set a token to require sign-in (a 90-day browser session, or `Authorization: Bearer`); `/health` and `/metrics` stay open |
+| `RECORDER_TOKEN` or `TOKEN_FILE` | none, `/data/recorder-token` | set a token to require sign-in (a 90-day browser session, or `Authorization: Bearer`); `/health` and `/metrics` stay open. `ting-recorder new-token` writes the file (see *Sign-in*) |
 | `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | off | publish to MQTT |
 | `MQTT_TOPIC_PREFIX`, `MQTT_DISCOVERY_PREFIX` | `ting/`, `homeassistant/` | |
 | `PORT`, `LOG_LEVEL` | `3004`, `INFO` | |

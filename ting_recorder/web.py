@@ -112,7 +112,7 @@ def create_app(rec: Any) -> FastAPI:
             return RedirectResponse("/", status_code=303)
         form = parse_qs((await request.body())[:4096].decode("utf-8", "replace"))  # no multipart dependency
         token_value = (form.get("token") or [""])[0]
-        if not auth.secrets.compare_digest(token_value.strip(), tok):
+        if not auth.same(token_value.strip(), tok):
             await asyncio.sleep(1)
             return page(request, "login", "Sign in", error="That token isn't right.")
         resp = RedirectResponse("/", status_code=303)
