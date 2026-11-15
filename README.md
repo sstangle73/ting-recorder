@@ -144,4 +144,16 @@ The tests run offline against stand-ins: a Cognito server doing real SRP-6a (che
 
 The sign-in flow, the data hub protocol and the REST endpoints were worked out by the community, all MIT-licensed: [simplytoast1/ha-whisker-ting](https://github.com/simplytoast1/ha-whisker-ting) and the projects it builds on, and the protocol notes in [ttammann/Whisker-Ting-Exporter](https://github.com/ttammann/Whisker-Ting-Exporter). This code is written from those notes, not copied.
 
-MIT licence.
+## Security
+
+Found a problem? Please report it privately: see [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). Not affiliated with Whisker Labs. Check the Ting terms that apply to you before running it.
+
+## Support
+
+This is free and staying that way. If it's useful to you, you can [buy me a coffee](https://buymeacoffee.com/stevenstorie).
+
+Built by [Steven Storie](https://gitlab.com/sstangle73).

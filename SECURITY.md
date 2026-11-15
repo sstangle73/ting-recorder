@@ -2,7 +2,11 @@
 
 ## Reporting a vulnerability
 
-Please report a security problem privately, not in a public issue: open a [GitLab issue](https://gitlab.com/sstangle73/ting-recorder/-/issues/new) and mark it **confidential**, so only you and the maintainer see it. Say what you can of:
+Please report a security problem privately, not in a public issue. This project lives on [GitLab](https://gitlab.com/sstangle73/ting-recorder) and is mirrored to GitHub, and either route works:
+- **[Report a vulnerability](https://github.com/sstangle73/ting-recorder/security/advisories/new)** on the GitHub mirror's *Security* tab, or
+- a [GitLab issue](https://gitlab.com/sstangle73/ting-recorder/-/issues/new) marked **confidential**.
+
+Only you and the maintainer see either one. Say what you can of:
 - the version or commit, and how the recorder was run (Docker, token on or off);
 - how to reproduce it, or a proof of concept;
 - what someone could do with it.
