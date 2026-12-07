@@ -2,6 +2,16 @@
 # Hub's anonymous pull limit.
 image: public.ecr.aws/docker/library/python:3.13-slim
 
+# One pipeline per push: the merge request's own while a branch has an open MR (the branch pipeline would run the same
+# jobs a second time), the branch's otherwise. Tags and the default branch still get their pipeline.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
 stages:
   - lint
   - test
@@ -24,6 +34,8 @@ lint:
 
 test:
   stage: test
+  # Nothing here needs lint's output: run beside it instead of after it.
+  needs: []
   script:
     - pip install -e ".[test]"
     - pytest -q --junitxml=test-results/junit.xml
