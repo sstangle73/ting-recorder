@@ -19,9 +19,9 @@ anyio==4.16.0
     #   starlette
 attrs==26.1.0
     # via aiohttp
-boto3==1.45.2
+boto3==1.45.8
     # via pycognito
-botocore==1.45.2
+botocore==1.45.8
     # via
     #   boto3
     #   s3transfer
@@ -42,7 +42,7 @@ cryptography==51.0.1
     # via pyjwt
 envs==1.4
     # via pycognito
-fastapi==0.168.1
+fastapi==0.168.4
     # via ting-recorder
 frozenlist==1.8.0
     # via
@@ -78,7 +78,7 @@ multidict==7.3.0
     # via
     #   aiohttp
     #   yarl
-opentelemetry-api==1.46.1
+opentelemetry-api==1.46.2
     # via fastapi
 packaging==26.4
     # via pytest
@@ -98,7 +98,7 @@ pydantic==2.14.4
     # via fastapi
 pydantic-core==2.50.5
     # via pydantic
-pygments==2.21.0
+pygments==2.21.1
     # via pytest
 pyjwt==2.15.1
     # via pycognito
@@ -112,11 +112,11 @@ python-dateutil==4.0.0
     # via botocore
 requests==2.34.2
     # via pycognito
-ruff==0.17.7
+ruff==0.17.8
     # via ting-recorder
-s3transfer==0.19.4
+s3transfer==0.19.5
     # via boto3
-starlette==1.10.0
+starlette==1.11.2
     # via fastapi
 typing-extensions==4.16.0
     # via
