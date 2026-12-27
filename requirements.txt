@@ -20,7 +20,7 @@ attrs==26.1.0
     # via aiohttp
 click==8.5.1
     # via uvicorn
-fastapi==0.168.1
+fastapi==0.168.4
     # via ting-recorder
 frozenlist==1.8.0
     # via
@@ -42,7 +42,7 @@ multidict==7.3.0
     # via
     #   aiohttp
     #   yarl
-opentelemetry-api==1.46.1
+opentelemetry-api==1.46.2
     # via fastapi
 paho-mqtt==2.2.0
     # via aiomqtt
@@ -54,7 +54,7 @@ pydantic==2.14.4
     # via fastapi
 pydantic-core==2.50.5
     # via pydantic
-starlette==1.10.0
+starlette==1.11.2
     # via fastapi
 typing-extensions==4.16.0
     # via
