@@ -108,6 +108,7 @@ Read-only JSON. Fields are added, never renamed or removed; a breaking change wo
 | `GET /api/v1/quality?serial=&range=` | Range A share, a histogram of minute averages in `bin_volts`-wide bins (by centre), daily figures and event counts by day (from midnight in `TZ`) |
 | `GET /api/v1/health` | sign-in, streams, polls, storage, backups |
 | `GET /export/minutes.csv?serial=&range=` | per-minute rows in your time zone |
+| `GET /export/samples.csv?serial=&start=&end=` | the raw 4-a-second readings, UTC milliseconds, up to 25 hours a request |
 
 ## What the numbers mean
 

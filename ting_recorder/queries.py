@@ -153,6 +153,14 @@ def sessions(conn: sqlite3.Connection, limit: int = 50) -> list[dict[str, Any]]:
                                   (limit,))]
 
 
+SAMPLES_MAX_MS = 25 * 3_600_000     # a day at a time, 25 hours for the day the clocks go back
+
+
+def samples_csv_rows(conn: sqlite3.Connection, serial: str, start: int, end: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT ts_ms, voltage, hifi, frequency FROM samples "
+                        "WHERE serial = ? AND ts_ms >= ? AND ts_ms < ? ORDER BY ts_ms", (serial, start, end)).fetchall()
+
+
 def minutes_csv_rows(conn: sqlite3.Connection, serial: str, start: int, end: int) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT minute_ms, v_min, v_avg, v_max, n, in_range, hifi_min, hifi_avg, hifi_max, f_min, f_avg, f_max, thd "

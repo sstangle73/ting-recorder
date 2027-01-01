@@ -237,6 +237,27 @@ def create_app(rec: Any) -> FastAPI:
         return Response(buf.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
+    @app.get("/export/samples.csv")
+    async def samples_csv(start: int, end: int, serial: str | None = None) -> Response:
+        """The raw readings, for copying them somewhere that keeps them longer. Times stay UTC milliseconds."""
+        s = serial_or_404(serial)
+        if not 0 < end - start <= queries.SAMPLES_MAX_MS:
+            raise HTTPException(400, "start and end must be at most 25 hours apart")
+        rec.store.flush()
+
+        def body() -> str:
+            conn = connect(rec.store.path, readonly=True)
+            try:
+                buf = io.StringIO()
+                w = csv.writer(buf, lineterminator="\n")
+                w.writerow(["ts_ms", "voltage", "hifi", "frequency"])
+                w.writerows(tuple(r) for r in queries.samples_csv_rows(conn, s, start, end))
+                return buf.getvalue()
+            finally:
+                conn.close()
+        return Response(await asyncio.to_thread(body), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="ting-{s}-samples.csv"'})
+
     @app.get("/metrics")
     async def prom() -> PlainTextResponse:
         return PlainTextResponse(metrics.render(rec), media_type="text/plain; version=0.0.4")
