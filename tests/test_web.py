@@ -77,6 +77,24 @@ def test_csv_export(client):
     assert "-05:00" in lines[1] or "-04:00" in lines[1]  # in the configured time zone
 
 
+def test_raw_samples_export(client, rec):
+    end = rec.store.latest[demo.SERIAL].ts_ms if rec.store.latest else int(time.time() * 1000)
+    r = client.get(f"/export/samples.csv?start={end - 600_000}&end={end}")
+    lines = r.text.strip().split("\n")
+    assert r.status_code == 200 and lines[0] == "ts_ms,voltage,hifi,frequency" and len(lines) > 2000
+    times = [int(x.split(",")[0]) for x in lines[1:]]
+    assert times == sorted(set(times)) and end - 600_000 <= times[0] and times[-1] < end
+    a, b = (client.get(f"/export/samples.csv?start={x}&end={y}").text.strip().split("\n")[1:]
+            for x, y in ((end - 600_000, end - 300_000), (end - 300_000, end)))
+    assert a + b == lines[1:]  # two halves make the whole: no reading twice, none missing
+
+
+@pytest.mark.parametrize("q", ["start=10&end=5", "start=5&end=5", "start=0&end=90000001"])
+def test_raw_samples_export_refuses_a_bad_range(client, q):
+    assert client.get(f"/export/samples.csv?{q}").status_code == 400
+    assert client.get("/export/samples.csv").status_code == 422
+
+
 def test_metrics_text(client):
     text = client.get("/metrics").text
     assert f'ting_voltage_volts{{serial="{demo.SERIAL}",name="Kitchen"}}' in text
